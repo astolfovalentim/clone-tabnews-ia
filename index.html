@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f1ea">
+  <title>Memória dos Bichinhos</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #2c3932;
+      background: #f4f1ea;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      touch-action: manipulation;
+    }
+
+    /* O espaço restante depois do placar é reservado para as cartas.
+       A unidade dvh acompanha as barras do Safari quando elas mudam de altura. */
+    main {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 100%;
+      max-width: 520px;
+      height: 100vh;
+      height: 100dvh;
+      max-height: 840px;
+      margin: 0 auto;
+      padding: 14px;
+      padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+               max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    }
+
+    header { text-align: center; }
+
+    h1, h2 {
+      margin: 0;
+      font-family: Georgia, serif;
+      line-height: 1.1;
+    }
+
+    h1 { font-size: clamp(25px, 7vw, 38px); }
+    h2 { font-size: 28px; }
+
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button:focus-visible {
+      outline: 3px solid #255c51;
+      outline-offset: 2px;
+    }
+
+    .dificuldades {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin: 10px 0;
+    }
+
+    .pilula, .reiniciar {
+      min-height: 44px;
+      padding: 7px 15px;
+      border: 1px solid #d7ddd3;
+      border-radius: 999px;
+      background: #fffdf8;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .pilula[aria-pressed="true"], .reiniciar {
+      border-color: #285e53;
+      background: #285e53;
+      color: #fff;
+    }
+
+    .placar {
+      display: grid;
+      grid-template-columns: 1fr .85fr 1.35fr;
+      margin: 0;
+      padding: 8px 4px;
+      border-radius: 14px;
+      background: #fffdf8;
+      box-shadow: 0 2px 8px #3d332410;
+      font-size: 13px;
+      line-height: 1.25;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .placar dt { color: #526154; }
+    .placar dd { margin: 2px 0 0; font-weight: 700; }
+    .placar div + div { border-left: 1px solid #e9e4d9; }
+
+    .area {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .tabuleiro {
+      display: grid;
+      grid-template-columns: repeat(var(--colunas, 3), minmax(0, 1fr));
+      grid-template-rows: repeat(var(--linhas, 4), minmax(0, 1fr));
+      gap: 8px;
+      height: 100%;
+    }
+
+    .carta {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 14px;
+      background: transparent;
+      perspective: 700px;
+    }
+
+    .carta[aria-disabled="true"] { cursor: default; }
+
+    /* Cada face esconde o próprio verso durante o giro. */
+    .giro, .face {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+    }
+
+    .giro {
+      transform-style: preserve-3d;
+      transition: transform 260ms ease;
+    }
+
+    .carta.virada .giro { transform: rotateY(180deg); }
+
+    .face {
+      display: grid;
+      place-items: center;
+      border: 2px solid transparent;
+      box-shadow: 0 3px 7px #3d332421;
+      line-height: 1;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
+    }
+
+    .verso {
+      background: #4ecdc4;
+      border-color: #44bdb4;
+      font-size: 20px;
+    }
+
+    .frente {
+      transform: rotateY(180deg);
+      background: #fffdf8;
+      font-size: clamp(23px, 8vw, 44px);
+    }
+
+    .carta.par .frente {
+      border-color: #7faf8c;
+      background: #edf7eb;
+    }
+
+    .resultado {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 8px;
+      background: #f4f1eac9;
+      border-radius: 14px;
+      text-align: center;
+    }
+
+    .resumo {
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: #fffdf8;
+      box-shadow: 0 4px 16px #3d332425;
+    }
+
+    .resumo p { margin: 6px 0; }
+    .recorde { color: #285e53; font-weight: 700; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .giro { transition: none; }
+    }
+
+    @media (max-height: 660px) {
+      main { gap: 8px; }
+      .tabuleiro { gap: 6px; }
+      .frente { font-size: 27px; }
+    }
+
+    @media (orientation: landscape) and (max-height: 520px) {
+      main {
+        display: grid;
+        grid-template-columns: minmax(175px, 1fr) minmax(0, 2fr);
+        grid-template-rows: minmax(0, 1fr);
+        align-items: center;
+        max-width: 830px;
+      }
+
+      .area { height: 100%; }
+      h1 { font-size: 25px; }
+      .dificuldades { gap: 4px; }
+      .pilula { padding-inline: 8px; }
+      .frente { font-size: clamp(18px, 8vh, 29px); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Memória dos Bichinhos</h1>
+      <div class="dificuldades" role="group" aria-label="Dificuldade">
+        <button class="pilula" type="button" data-nivel="facil" aria-pressed="true">Fácil</button>
+        <button class="pilula" type="button" data-nivel="medio" aria-pressed="false">Médio</button>
+        <button class="pilula" type="button" data-nivel="dificil" aria-pressed="false">Difícil</button>
+      </div>
+      <dl class="placar">
+        <div><dt>Tentativas</dt><dd id="tentativas">0</dd></div>
+        <div><dt>Tempo</dt><dd id="tempo">00:00</dd></div>
+        <div><dt>Recorde</dt><dd id="melhor">--</dd></div>
+      </dl>
+    </header>
+
+    <section class="area" aria-label="Área de jogo">
+      <div class="tabuleiro" id="tabuleiro" role="group" aria-label="Cartas"></div>
+      <section class="resultado" id="resultado" aria-labelledby="parabens" hidden>
+        <div class="resumo">
+          <h2 id="parabens">Parabéns!</h2>
+          <p id="tempo-final" role="status"></p>
+          <p class="recorde" id="novo-recorde" hidden>🏆 Novo Recorde!</p>
+          <button class="reiniciar" id="reiniciar" type="button">Jogar Novamente</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const bichinhos = [
+      ['🐶', 'Cachorro'], ['🐱', 'Gato'], ['🦊', 'Raposa'], ['🐻', 'Urso'],
+      ['🐼', 'Panda'], ['🐸', 'Sapo'], ['🦁', 'Leão'], ['🐵', 'Macaco'],
+      ['🐙', 'Polvo'], ['🦄', 'Unicórnio']
+    ];
+    const niveis = {
+      facil: { colunas: 3, linhas: 4 },
+      medio: { colunas: 4, linhas: 4 },
+      dificil: { colunas: 4, linhas: 5 }
+    };
+
+    const tabuleiro = document.querySelector('#tabuleiro');
+    const botoesNivel = document.querySelectorAll('[data-nivel]');
+    const placarTentativas = document.querySelector('#tentativas');
+    const placarTempo = document.querySelector('#tempo');
+    const placarRecorde = document.querySelector('#melhor');
+    const resultado = document.querySelector('#resultado');
+    const tempoFinal = document.querySelector('#tempo-final');
+    const selo = document.querySelector('#novo-recorde');
+    const reiniciar = document.querySelector('#reiniciar');
+
+    const recordes = {};
+    let nivelAtual = 'facil';
+    let primeiraCarta;
+    let tentativas;
+    let paresEncontrados;
+    let totalPares;
+    let inicio;
+    let cronometro;
+    let comparacao;
+    let bloqueado;
+    let audio;
+
+    // Fisher–Yates: sorteia a posição de cada carta de trás para a frente.
+    function embaralhar(cartas) {
+      for (let i = cartas.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [cartas[i], cartas[j]] = [cartas[j], cartas[i]];
+      }
+      return cartas;
+    }
+
+    function formatarTempo(ms) {
+      const total = Math.floor(ms / 1000);
+      const minutos = String(Math.floor(total / 60)).padStart(2, '0');
+      const segundos = String(total % 60).padStart(2, '0');
+      return minutos + ':' + segundos;
+    }
+
+    function atualizarTempo() {
+      // O intervalo atualiza o painel. O tempo vem do relógio para evitar atrasos acumulados.
+      const decorrido = Math.floor(performance.now() - inicio);
+      placarTempo.textContent = formatarTempo(decorrido);
+      return decorrido;
+    }
+
+    function chaveRecorde(nivel) {
+      return 'memoria-dos-bichinhos:v1:' + nivel;
+    }
+
+    function lerRecorde(nivel) {
+      try {
+        const marca = JSON.parse(localStorage.getItem(chaveRecorde(nivel)));
+        if (marca && Number.isInteger(marca.tentativas) && marca.tentativas > 0 &&
+            Number.isInteger(marca.tempo) && marca.tempo >= 0) return marca;
+      } catch {
+        // O jogo também abre quando o armazenamento está indisponível.
+      }
+      return null;
+    }
+
+    function exibirRecorde() {
+      const melhor = recordes[nivelAtual];
+      placarRecorde.textContent = melhor
+        ? melhor.tentativas + ' tent. · ' + formatarTempo(melhor.tempo)
+        : '--';
+    }
+
+    async function tocarAcerto() {
+      try {
+        // Criar ou retomar o contexto dentro do clique permite tocar no Safari.
+        const Contexto = window.AudioContext || window.webkitAudioContext;
+        if (!Contexto) return;
+        if (!audio) audio = new Contexto();
+        if (audio.state !== 'running') await audio.resume();
+
+        const agora = audio.currentTime;
+        const nota = audio.createOscillator();
+        const volume = audio.createGain();
+        nota.type = 'sine';
+        nota.frequency.setValueAtTime(523.25, agora);
+        nota.frequency.setValueAtTime(659.25, agora + 0.08);
+        volume.gain.setValueAtTime(0.001, agora);
+        volume.gain.exponentialRampToValueAtTime(0.09, agora + 0.025);
+        volume.gain.exponentialRampToValueAtTime(0.001, agora + 0.24);
+        nota.connect(volume);
+        volume.connect(audio.destination);
+        nota.start(agora);
+        nota.stop(agora + 0.25);
+      } catch {
+        // A partida segue normalmente se o áudio falhar.
+      }
+    }
+
+    function finalizar() {
+      clearInterval(cronometro);
+      const tempo = atualizarTempo();
+      const anterior = recordes[nivelAtual];
+      const bateuRecorde = !anterior || tentativas < anterior.tentativas ||
+        (tentativas === anterior.tentativas && tempo < anterior.tempo);
+
+      if (bateuRecorde) {
+        const marca = { tentativas, tempo };
+        recordes[nivelAtual] = marca;
+        try {
+          localStorage.setItem(chaveRecorde(nivelAtual), JSON.stringify(marca));
+        } catch {
+          // Se não for possível gravar, a marca continua disponível nesta sessão.
+        }
+      }
+
+      exibirRecorde();
+      tempoFinal.textContent = formatarTempo(tempo) + ' · ' + tentativas + ' tentativas';
+      selo.hidden = !bateuRecorde;
+      resultado.hidden = false;
+      reiniciar.focus();
+    }
+
+    function virar(carta, aberta) {
+      carta.botao.classList.toggle('virada', aberta);
+      carta.botao.setAttribute('aria-label', carta.rotulo + (aberta ? ': ' + carta.nome : ', fechada'));
+      carta.botao.setAttribute('aria-disabled', String(aberta));
+    }
+
+    function jogar(carta) {
+      if (bloqueado || carta.botao.classList.contains('virada')) return;
+
+      if (inicio === null) {
+        inicio = performance.now();
+        cronometro = setInterval(atualizarTempo, 200);
+      }
+
+      virar(carta, true);
+      if (!primeiraCarta) {
+        primeiraCarta = carta;
+        return;
+      }
+
+      // Cada tentativa corresponde à comparação de duas cartas diferentes.
+      const anterior = primeiraCarta;
+      primeiraCarta = null;
+      tentativas++;
+      placarTentativas.textContent = tentativas;
+
+      if (anterior.emoji === carta.emoji) {
+        anterior.botao.classList.add('par');
+        carta.botao.classList.add('par');
+        paresEncontrados++;
+        tocarAcerto();
+        if (paresEncontrados === totalPares) finalizar();
+        return;
+      }
+
+      bloqueado = true;
+      comparacao = setTimeout(() => {
+        virar(anterior, false);
+        virar(carta, false);
+        bloqueado = false;
+      }, 800);
+    }
+
+    function iniciar(nivel) {
+      // Cancela as tarefas da rodada anterior antes de montar o novo tabuleiro.
+      clearInterval(cronometro);
+      clearTimeout(comparacao);
+      nivelAtual = nivel;
+      primeiraCarta = null;
+      inicio = null;
+      tentativas = 0;
+      paresEncontrados = 0;
+      bloqueado = false;
+      resultado.hidden = true;
+      placarTentativas.textContent = '0';
+      placarTempo.textContent = '00:00';
+      exibirRecorde();
+
+      const { colunas, linhas } = niveis[nivel];
+      totalPares = colunas * linhas / 2;
+      tabuleiro.style.setProperty('--colunas', colunas);
+      tabuleiro.style.setProperty('--linhas', linhas);
+      tabuleiro.textContent = '';
+      botoesNivel.forEach(botao => {
+        botao.setAttribute('aria-pressed', String(botao.dataset.nivel === nivel));
+      });
+
+      const escolhidos = bichinhos.slice(0, totalPares);
+      embaralhar([...escolhidos, ...escolhidos]).forEach(([emoji, nome], posicao) => {
+        const botao = document.createElement('button');
+        botao.type = 'button';
+        botao.className = 'carta';
+        botao.innerHTML = '<span class="giro" aria-hidden="true">' +
+          '<span class="face verso">✨</span><span class="face frente"></span></span>';
+        botao.querySelector('.frente').textContent = emoji;
+
+        const carta = { botao, emoji, nome, rotulo: 'Carta ' + (posicao + 1) };
+        virar(carta, false);
+        botao.addEventListener('click', () => jogar(carta));
+        tabuleiro.append(botao);
+      });
+    }
+
+    botoesNivel.forEach(botao => {
+      const nivel = botao.dataset.nivel;
+      recordes[nivel] = lerRecorde(nivel);
+      botao.addEventListener('click', () => {
+        if (nivel !== nivelAtual) iniciar(nivel);
+      });
+    });
+
+    reiniciar.addEventListener('click', () => {
+      iniciar(nivelAtual);
+      tabuleiro.firstElementChild.focus();
+    });
+
+    iniciar(nivelAtual);
+  </script>
+</body>
+</html>
